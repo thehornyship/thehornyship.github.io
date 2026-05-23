@@ -1,0 +1,1211 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>🌸 人物關係表 🌸</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Mochiand+One&family=Noto+Sans+TC:wght=500;700&display=swap" rel="stylesheet">
+    
+    <!-- 引入裁切與 PDF 所需的外掛庫 -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/cropperjs/1.5.13/cropper.min.css">
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/cropperjs/1.5.13/cropper.min.js"></script>
+    
+    <style>
+        :root {
+            --bg-color: #fbf7ee; 
+            --main-pink: #ff94b4; 
+            --dark-pink: #e06d90;
+            --text-color: #5c4b43;
+            --green: #9cdb9c;
+            --dark-green: #76b576;
+            --purple: #a884f3;
+        }
+
+        * {
+            box-sizing: border-box;
+            font-family: 'Noto Sans TC', 'Mochiand One', sans-serif;
+        }
+
+        body {
+            margin: 0; padding: 0;
+            background-color: #e5dec9;
+            color: var(--text-color);
+            overflow: hidden;
+            height: 100vh;
+            display: flex;
+            flex-direction: column;
+        }
+
+        /* 工具列 */
+        .toolbar {
+            background-color: white;
+            padding: 12px 20px;
+            display: flex;
+            gap: 12px;
+            align-items: center;
+            border-bottom: 3px dashed var(--main-pink);
+            box-shadow: 0 4px 6px rgba(0,0,0,0.05);
+            z-index: 100;
+        }
+
+        .toolbar h2 {
+            margin: 0; font-size: 20px; color: var(--dark-pink); margin-right: 10px;
+        }
+
+        button {
+            background-color: var(--main-pink);
+            color: white; border: none;
+            padding: 8px 16px; font-size: 14px; font-weight: bold;
+            border-radius: 20px; cursor: pointer;
+            transition: all 0.2s;
+            box-shadow: 0 3px 0 var(--dark-pink);
+            display: inline-flex; align-items: center; gap: 4px;
+            user-select: none;
+        }
+
+        button:hover {
+            background-color: var(--dark-pink);
+            transform: translateY(1px);
+            box-shadow: 0 2px 0 var(--dark-pink);
+        }
+
+        button:active {
+            transform: translateY(3px); box-shadow: none;
+        }
+
+        button.active {
+            background-color: var(--green); box-shadow: 0 3px 0 var(--dark-green);
+        }
+
+        .btn-archive {
+            background-color: #4ea8de; box-shadow: 0 3px 0 #3a82ad;
+        }
+        .btn-archive:hover { background-color: #3a82ad; }
+
+        .btn-confirm {
+            background-color: var(--green); box-shadow: 0 3px 0 var(--dark-green);
+        }
+        .btn-confirm:hover { background-color: var(--dark-green); }
+
+        input[type="text"], input[type="number"], select {
+            border: 2px solid var(--main-pink);
+            padding: 6px 12px; border-radius: 15px;
+            outline: none; color: var(--text-color);
+            background: white;
+        }
+
+        /* 工作區主容器 */
+        .main-workspace {
+            flex: 1; display: flex; position: relative; overflow: hidden;
+        }
+
+        /* 外層視窗容器 */
+        .canvas-container {
+            flex: 1; position: relative; overflow: hidden;
+            background-color: #dcd6be;
+            cursor: grab;
+        }
+        .canvas-container:active { cursor: grabbing; }
+
+        /* 可平移與縮放的超大核心容器 */
+        .zoom-pan-container {
+            position: absolute;
+            width: 5000px; height: 5000px;
+            top: -2000px; left: -2000px;
+            background-color: var(--bg-color);
+            background-position: center;
+            background-size: cover;
+            background-repeat: no-repeat;
+            transform-origin: center center;
+        }
+
+        /* 花紋樣式層 */
+        .bg-pattern-layer {
+            position: absolute; top: 0; left: 0; width: 100%; height: 100%;
+            pointer-events: none; z-index: 1;
+        }
+        .pattern-grid {
+            background-image: linear-gradient(rgba(0,0,0,0.05) 1px, transparent 1px), linear-gradient(90deg, rgba(0,0,0,0.05) 1px, transparent 1px);
+            background-size: 26px 26px;
+        }
+        .pattern-dots {
+            background-image: radial-gradient(rgba(0,0,0,0.08) 2px, transparent 2px);
+            background-size: 20px 20px;
+        }
+        .pattern-stripes {
+            background-image: linear-gradient(45deg, rgba(0,0,0,0.03) 25%, transparent 25%, transparent 50%, rgba(0,0,0,0.03) 50%, rgba(0,0,0,0.03) 75%, transparent 75%, transparent);
+            background-size: 30px 30px;
+        }
+
+        #relationCanvas {
+            position: absolute; top: 0; left: 0; width: 100%; height: 100%; z-index: 2;
+            background: transparent;
+        }
+
+        /* 縮放狀態顯示小標籤 */
+        .zoom-badge {
+            position: absolute; bottom: 15px; left: 15px;
+            background: rgba(0,0,0,0.6); color: white;
+            padding: 4px 10px; border-radius: 10px; font-size: 12px; font-weight: bold;
+            z-index: 85; pointer-events: none;
+        }
+
+        /* 背景控制選單 */
+        .bg-control-widget {
+            position: absolute; top: 15px; left: 15px;
+            background: rgba(255, 255, 255, 0.95);
+            padding: 8px 14px; border-radius: 15px;
+            display: flex; align-items: center; gap: 10px;
+            font-size: 12px; font-weight: bold; z-index: 80;
+            box-shadow: 0 4px 12px rgba(0,0,0,0.08);
+            border: 1px solid #ffd0da;
+        }
+        .bg-control-widget input[type="color"] {
+            border: none; background: none; width: 24px; height: 24px; cursor: pointer;
+        }
+        .bg-btn-small {
+            padding: 4px 10px; font-size: 11px; border-radius: 10px; box-shadow: 0 1.5px 0 var(--dark-pink);
+        }
+
+        /* 右側面板 */
+        .sidebar {
+            width: 350px; background-color: white;
+            border-left: 2px solid #f0f0f0; padding: 20px;
+            display: flex; flex-direction: column; gap: 18px;
+            box-shadow: -5px 0 15px rgba(0,0,0,0.03);
+            z-index: 90; overflow-y: auto;
+        }
+
+        .sidebar-section-title {
+            font-size: 15px; font-weight: bold; color: var(--text-color);
+            display: flex; align-items: center; gap: 6px; margin-bottom: 8px;
+        }
+        .sidebar-section-title::before {
+            content: ''; display: inline-block; width: 8px; height: 8px;
+            background-color: var(--main-pink); border-radius: 50%;
+        }
+
+        .edit-card {
+            background-color: #fff5f7; border-radius: 16px; padding: 14px; border: 1px solid #ffe3e8;
+        }
+        .edit-card.line-card { background-color: #f5f6fa; border-color: #e6e8f2; }
+        .edit-card label { display: block; font-size: 13px; font-weight: bold; margin-bottom: 6px; color: #7c6a60; }
+        
+        .edit-card input[type="text"], .edit-card input[type="number"] {
+            width: 100%; background: white; border: 2px solid #ffd0da;
+            padding: 8px 12px; border-radius: 10px; margin-bottom: 12px; font-size: 14px;
+        }
+        .edit-card.line-card input[type="text"] { border-color: #cbd2e1; }
+        .edit-card .color-row { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 10px; align-items: center; }
+
+        .color-dot {
+            width: 26px; height: 26px; border-radius: 50%; cursor: pointer;
+            border: 2px solid white; box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+            transition: transform 0.15s;
+        }
+        .color-dot:hover { transform: scale(1.15); }
+        .color-dot.selected { border-color: var(--text-color); transform: scale(1.1); }
+        .line-custom-color { border: none; background: none; width: 28px; height: 28px; cursor: pointer; padding: 0; }
+
+        .style-btn-group { display: flex; gap: 6px; margin-bottom: 12px; }
+        .style-btn {
+            flex: 1; padding: 8px; font-size: 15px; border-radius: 8px;
+            background: white; border: 1px solid #cbd2e1; cursor: pointer;
+            display: flex; align-items: center; justify-content: center;
+            font-weight: bold; color: var(--text-color);
+        }
+        .style-btn.active { background: var(--main-pink); color: white; border-color: var(--main-pink); }
+
+        .stamp-scroll-container { max-height: 160px; overflow-y: auto; padding-right: 4px; }
+        .stamp-grid { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; }
+        .stamp-item {
+            background: white; border: 1px solid #e1e3ed; border-radius: 10px;
+            height: 40px; display: flex; align-items: center; justify-content: center;
+            font-size: 18px; cursor: pointer; transition: all 0.15s; user-select: none;
+        }
+        .stamp-item:hover { transform: scale(1.15); background: #fff5f7; }
+        .empty-sidebar-tip { text-align: center; color: #b5afaa; margin: auto 0; font-size: 13px; line-height: 1.8; }
+
+        /* 人物卡片樣式 */
+        .character-node {
+            position: absolute; width: 130px; height: 130px; background: white;
+            border: 4px solid var(--main-pink); border-radius: 50%;
+            text-align: center; box-shadow: 0 6px 16px rgba(224, 109, 144, 0.1);
+            cursor: move; user-select: none;
+            display: flex; flex-direction: column; align-items: center; justify-content: center;
+            z-index: 5;
+            transition: transform 0.15s ease, box-shadow 0.15s ease;
+        }
+        .character-node:hover { transform: scale(1.04); box-shadow: 0 10px 24px rgba(224, 109, 144, 0.2); }
+        .character-node.selected { border-color: var(--main-pink); }
+
+        /* 呼吸發光效果 */
+        .character-node.selected::before {
+            content: ''; position: absolute;
+            top: -12px; left: -12px; right: -12px; bottom: -12px;
+            border: 4px solid var(--main-pink); border-radius: 50%;
+            pointer-events: none; z-index: -1;
+            box-shadow: 0 0 15px var(--main-pink), inset 0 0 10px var(--main-pink);
+            animation: breathingGlow 1.4s ease-in-out infinite;
+        }
+
+        @keyframes breathingGlow {
+            0% { transform: scale(0.98); opacity: 0.3; box-shadow: 0 0 6px var(--main-pink); }
+            50% { transform: scale(1.02); opacity: 1; box-shadow: 0 0 22px var(--main-pink); border-color: var(--dark-pink); }
+            100% { transform: scale(0.98); opacity: 0.3; box-shadow: 0 0 6px var(--main-pink); }
+        }
+
+        .node-control-overlay {
+            position: absolute; top: -14px; display: none; gap: 20px; z-index: 15;
+            width: 100%; justify-content: center;
+        }
+        .character-node.selected .node-control-overlay { display: flex; }
+        .node-mini-btn {
+            width: 26px; height: 26px; border-radius: 50%; border: 2px solid white;
+            color: white; font-weight: bold; font-size: 14px; display: flex;
+            align-items: center; justify-content: center; cursor: pointer;
+            box-shadow: 0 3px 6px rgba(0,0,0,0.15); transition: transform 0.15s;
+        }
+        .node-mini-btn:hover { transform: scale(1.2); }
+        .node-mini-btn.btn-delete { background-color: #ff6b6b; }
+        .node-mini-btn.btn-link { background-color: var(--green); font-size: 16px; }
+
+        .node-job-tag {
+            font-size: 10px; color: #8a766c; background-color: rgba(244, 241, 235, 0.9);
+            padding: 1px 6px; border-radius: 6px; margin-bottom: 2px;
+            white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 85px;
+            min-height: 16px; z-index: 2;
+        }
+        .avatar-box {
+            width: 62px; height: 62px; border-radius: 50%; background-color: #ffeef2;
+            margin-bottom: 2px; overflow: hidden; border: 2px dashed var(--main-pink);
+            position: relative; z-index: 2; cursor: pointer;
+            transition: transform 0.15s;
+        }
+        .avatar-box:hover { transform: scale(1.08); border-style: solid; }
+        .avatar-box img { width: 100%; height: 100%; object-fit: cover; pointer-events: none; }
+        .avatar-placeholder { font-size: 10px; color: var(--dark-pink); line-height: 62px; display: block; pointer-events: none; }
+        
+        .char-name { 
+            font-size: 12px; font-weight: bold; color: var(--text-color); 
+            min-height: 16px; max-width: 90px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+            z-index: 2;
+        }
+
+        /* 關係連線標籤 */
+        .relation-label-box {
+            position: absolute; background: white; border: 2px solid var(--main-pink);
+            border-radius: 20px; padding: 4px 14px; font-weight: bold;
+            font-size: 13px; color: var(--text-color); cursor: pointer;
+            user-select: none; z-index: 4; transform: translate(-50%, -50%);
+            box-shadow: 0 4px 10px rgba(0,0,0,0.06);
+            white-space: nowrap; display: flex; align-items: center; gap: 4px;
+        }
+        .relation-label-box:hover { border-color: var(--purple); background-color: #faf5ff; }
+        .relation-label-box.selected {
+            border-color: var(--purple); background-color: #fbf0ff; 
+            transform: translate(-50%, -50%) scale(1.08);
+            box-shadow: 0 4px 14px rgba(168, 132, 243, 0.35);
+            z-index: 6;
+        }
+        .label-stamp-part { font-size: 16px; line-height: 1; }
+        .hidden-file { display: none; }
+
+        /* 大頭貼裁切彈窗 */
+        .crop-modal {
+            display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+            background: rgba(92, 75, 67, 0.4); z-index: 200;
+            align-items: center; justify-content: center;
+        }
+        .crop-card {
+            background-color: var(--bg-color); width: 420px; border-radius: 24px;
+            padding: 24px; border: 3px solid var(--main-pink);
+            box-shadow: 0 12px 28px rgba(0,0,0,0.15);
+            display: flex; flex-direction: column; gap: 16px;
+        }
+        .crop-card h3 { margin: 0; font-size: 16px; color: var(--dark-pink); text-align: center; }
+        .crop-wrapper {
+            width: 100%; height: 260px; background-color: #eee;
+            border-radius: 12px; overflow: hidden; border: 1px dashed #ccc;
+        }
+        .crop-wrapper img { max-width: 100%; display: block; }
+        .crop-btn-row { display: flex; justify-content: center; gap: 30px; margin-top: 8px; }
+        
+        .crop-round-btn {
+            width: 48px; height: 48px; border-radius: 50%; border: none;
+            color: white; font-size: 20px; font-weight: bold; display: flex;
+            align-items: center; justify-content: center; cursor: pointer;
+            box-shadow: 0 4px 0 rgba(0,0,0,0.1); transition: all 0.15s;
+        }
+        .crop-round-btn:active { transform: translateY(2px); box-shadow: none; }
+        .crop-btn-cancel { background-color: var(--main-pink); box-shadow: 0 4px 0 var(--dark-pink); }
+        .crop-btn-cancel:hover { background-color: var(--dark-pink); }
+        .crop-btn-save { background-color: var(--green); box-shadow: 0 4px 0 var(--dark-green); }
+        .crop-btn-save:hover { background-color: var(--dark-green); }
+
+        /* 🆕 匯出範圍大型裁切彈窗機制 */
+        .export-crop-modal {
+            display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+            background: rgba(40, 30, 25, 0.65); z-index: 300;
+            align-items: center; justify-content: center; padding: 20px;
+        }
+        .export-crop-card {
+            background-color: #fbf7ee; width: 90vw; height: 90vh; max-width: 960px; max-height: 720px;
+            border-radius: 24px; border: 4px solid var(--purple);
+            box-shadow: 0 16px 40px rgba(0,0,0,0.3);
+            display: flex; flex-direction: column; overflow: hidden;
+        }
+        .export-crop-header {
+            padding: 16px; background-color: white; border-bottom: 2px dashed var(--purple);
+            display: flex; justify-content: space-between; align-items: center;
+        }
+        .export-crop-header h3 { margin: 0; font-size: 18px; color: var(--purple); }
+        .export-crop-body {
+            flex: 1; background-color: #f0ebd9; display: flex; align-items: center; justify-content: center;
+            overflow: hidden; padding: 12px; position: relative;
+        }
+        .export-crop-body img { max-width: 100%; max-height: 100%; display: block; }
+        .export-crop-footer {
+            padding: 16px; background-color: white; border-top: 2px solid #eee;
+            display: flex; justify-content: center; gap: 16px; flex-wrap: wrap;
+        }
+        .btn-export-choice {
+            padding: 10px 22px; font-size: 14px; border-radius: 25px; font-weight: bold;
+        }
+    </style>
+</head>
+<body>
+
+    <!-- 音效模組 -->
+    <audio id="clickSound" src="xm3624.mp3" preload="auto"></audio>
+
+    <!-- 頂部工具列 -->
+    <div class="toolbar">
+        <h2>🌸 人物關係表</h2>
+        <button onclick="addCharacter()">＋ 新增人物</button>
+        <button id="linkModeBtn" onclick="toggleLinkMode()">🔗 連線模式</button>
+        
+        <div style="border-left: 2px solid #ddd; height: 25px; margin: 0 5px;"></div>
+        
+        <button class="btn-archive" onclick="saveWorkflow()">💾 儲存檔案</button>
+        <button class="btn-archive" onclick="triggerLoadWorkflow()">📂 讀取檔案</button>
+        
+        <!-- 🆕 匯出按鈕修改：直接點擊即刻進入裁切選單模式 -->
+        <div style="margin-left: auto;">
+            <button style="background-color: #a884f3; box-shadow: 0 3px 0 #7d5bc4;" onclick="openExportCropWorkflow()">📸 裁切並匯出畫布</button>
+        </div>
+    </div>
+
+    <!-- 主操作視窗區塊 -->
+    <div class="main-workspace">
+        
+        <!-- 外層可拖動容器 -->
+        <div class="canvas-container" id="viewContainer" onmousedown="handleCanvasMouseDown(event)" oncontextmenu="event.preventDefault()">
+            
+            <!-- 無限移動平移與滾輪縮放核心區塊 -->
+            <div class="zoom-pan-container" id="zoomPanContainer">
+                <div id="bgPatternLayer" class="bg-pattern-layer"></div>
+                <canvas id="relationCanvas" onclick="onCanvasBaseClick(event)"></canvas>
+            </div>
+            
+            <!-- 浮動控制小工具 -->
+            <div class="zoom-badge" id="zoomPercentBadge">100%</div>
+
+            <div class="bg-control-widget" onclick="event.stopPropagation()">
+                背景色：<input type="color" id="bgColorPicker" value="#fbf7ee" oninput="changeBgColor(this.value)">
+                花紋：
+                <select id="bgPatternSelect" onchange="changeBgPattern(this.value)">
+                    <option value="none">素面</option>
+                    <option value="grid">網格</option>
+                    <option value="dots">點點</option>
+                    <option value="stripes">條紋</option>
+                </select>
+                <button class="bg-btn-small" onclick="triggerBgImageFile()">🖼️ 上傳背景圖</button>
+                <button class="bg-btn-small" id="removeBgImgBtn" onclick="removeBgImage()" style="background-color:#aaa; box-shadow:0 2px 0 #777; display:none;">移除圖</button>
+            </div>
+        </div>
+
+        <!-- 右側設定面板 -->
+        <div class="sidebar" id="sidebarPanel" onclick="event.stopPropagation()">
+            <div id="panelEmpty" class="empty-sidebar-tip">
+                🌸 點擊畫布上的人物或連線文字框即可開始編輯。
+            </div>
+
+            <!-- 人物資料卡 -->
+            <div id="panelNode" style="display: none; flex-direction: column; gap: 16px;">
+                <div class="sidebar-section-title">人物資料設定</div>
+                <div class="edit-card">
+                    <label>角色名稱</label>
+                    <input type="text" id="nodeNameInput" oninput="syncNodeData()">
+                    
+                    <label>身分簡介</label>
+                    <input type="text" id="nodeJobInput" oninput="syncNodeData()">
+                    
+                    <label>大頭貼照片</label>
+                    <div style="display:flex; gap:8px;">
+                        <button class="style-btn" onclick="triggerNodeFile()" style="box-shadow:none; background:#ffeef2; color:var(--dark-pink); font-size:13px;">上傳圖片</button>
+                        <button class="style-btn" onclick="clearNodeAvatar()" style="box-shadow:none; background:#f4f1eb; color:#777; font-size:13px;">移除圖片</button>
+                    </div>
+                </div>
+                <button class="btn-confirm" onclick="confirmAndClose()" style="justify-content:center;">確定修改</button>
+                <button onclick="deleteActiveNode()" style="background-color:#ff6b6b; box-shadow:0 3px 0 #c93b3b; justify-content:center;">🗑 刪除此人物</button>
+            </div>
+
+            <!-- 連線資料卡 -->
+            <div id="panelLine" style="display: none; flex-direction: column; gap: 16px;">
+                <div class="sidebar-section-title">關係連線設定</div>
+                <div class="edit-card line-card">
+                    <label>關係文字內容</label>
+                    <input type="text" id="lineTextInput" oninput="syncLineData()">
+
+                    <label>文字大小 (px)</label>
+                    <input type="number" id="lineTextSizeInput" min="10" max="35" oninput="syncLineData()">
+                    
+                    <label>連線樣式</label>
+                    <div class="style-btn-group">
+                        <button class="style-btn" id="sBtn-arrow" title="單向" onclick="setLineStyle('arrow')">➔</button>
+                        <button class="style-btn" id="sBtn-biarrow" title="雙向" onclick="setLineStyle('biarrow')">⇄</button>
+                        <button class="style-btn" id="sBtn-none" title="無箭頭" onclick="setLineStyle('none')">──</button>
+                        <button class="style-btn" id="sBtn-dashed" title="虛線" onclick="setLineStyle('dashed')">╌╌</button>
+                    </div>
+
+                    <label>線條與外框顏色</label>
+                    <div class="color-row">
+                        <div class="color-dot" style="background:#ff94b4;" onclick="setLineColor('#ff94b4')"></div>
+                        <div class="color-dot" style="background:#ff6b6b;" onclick="setLineColor('#ff6b6b')"></div>
+                        <div class="color-dot" style="background:#ffb703;" onclick="setLineColor('#ffb703')"></div>
+                        <div class="color-dot" style="background:#9cdb9c;" onclick="setLineColor('#9cdb9c')"></div>
+                        <div class="color-dot" style="background:#4ea8de;" onclick="setLineColor('#4ea8de')"></div>
+                        <div class="color-dot" style="background:#a884f3;" onclick="setLineColor('#a884f3')"></div>
+                        <input type="color" id="lineCustomColorPicker" class="line-custom-color" title="自訂色彩" oninput="setLineColor(this.value)">
+                    </div>
+                </div>
+
+                <div class="sidebar-section-title">關係圖章裝飾</div>
+                <div class="edit-card line-card">
+                    <div class="stamp-scroll-container">
+                        <div class="stamp-grid">
+                            <div class="stamp-item" onclick="setLineStamp('')" style="font-size:12px; font-weight:bold; color:#aaa;">無</div>
+                            <div class="stamp-item" onclick="setLineStamp('♥')">♥</div>
+                            <div class="stamp-item" onclick="setLineStamp('♡')">♡</div>
+                            <div class="stamp-item" onclick="setLineStamp('★')">★</div>
+                            <div class="stamp-item" onclick="setLineStamp('☆')">☆</div>
+                            <div class="stamp-item" onclick="setLineStamp('⚔️')">⚔️</div>
+                            <div class="stamp-item" onclick="setLineStamp('👑')">👑</div>
+                            <div class="stamp-item" onclick="setLineStamp('🎵')">🎵</div>
+                            <div class="stamp-item" onclick="setLineStamp('✨')">✨</div>
+                            <div class="stamp-item" onclick="setLineStamp('💕')">💕</div>
+                            <div class="stamp-item" onclick="setLineStamp('🔥')">🔥</div>
+                            <div class="stamp-item" onclick="setLineStamp('💤')">💤</div>
+                            <div class="stamp-item" onclick="setLineStamp('🌸')">🌸</div>
+                            <div class="stamp-item" onclick="setLineStamp('🐱')">🐱</div>
+                            <div class="stamp-item" onclick="setLineStamp('🐰')">🐰</div>
+                        </div>
+                    </div>
+                </div>
+                <button class="btn-confirm" onclick="confirmAndClose()" style="justify-content:center;">確定修改</button>
+                <button onclick="deleteActiveLine()" style="background-color:#ff6b6b; box-shadow:0 3px 0 #c93b3b; justify-content:center;">🗑 刪除此連線</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- 大頭貼自由裁切彈窗 -->
+    <div class="crop-modal" id="cropModal">
+        <div class="crop-card">
+            <h3>✂️ 調整大頭貼範圍</h3>
+            <div class="crop-wrapper">
+                <img id="cropTargetImage" src="">
+            </div>
+            <div class="crop-btn-row">
+                <button class="crop-round-btn crop-btn-cancel" onclick="closeCropModal()">✕</button>
+                <button class="crop-round-btn crop-btn-save" onclick="saveCroppedImage()">✓</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- 🆕 畫布自由裁切與格式選擇彈窗 -->
+    <div class="export-crop-modal" id="exportCropModal">
+        <div class="export-crop-card">
+            <div class="export-crop-header">
+                <h3>✂️ 框選您想要匯出的關係圖範圍</h3>
+                <button style="background-color:#ff6b6b; box-shadow:0 2px 0 #c93b3b; padding:4px 12px; font-size:12px;" onclick="closeExportCropWorkflow()">取消</button>
+            </div>
+            <div class="export-crop-body">
+                <img id="exportCropTargetImage" src="">
+            </div>
+            <div class="export-crop-footer">
+                <button class="btn-export-choice" style="background-color:#4ea8de; box-shadow:0 3px 0 #3a82ad;" onclick="executeExportFinal('png')">🖼️ 儲存為 PNG 圖片</button>
+                <button class="btn-export-choice" style="background-color:#a884f3; box-shadow:0 3px 0 #7d5bc4;" onclick="executeExportFinal('pdf')">📄 儲存為 PDF 文件</button>
+            </div>
+        </div>
+    </div>
+
+    <input type="file" id="nodeFileInput" class="hidden-file" accept="image/*" onchange="handleNodeFileChange()">
+    <input type="file" id="bgImageFileInput" class="hidden-file" accept="image/*" onchange="handleBgImageChange()">
+    <input type="file" id="workflowFileInput" class="hidden-file" accept=".json" onchange="loadWorkflow(event)">
+
+<script>
+    let nodes = [];
+    let connections = [];
+    let isLinkMode = false;
+    let firstSelectedNode = null;
+    
+    let activeNodeId = null;     
+    let activeLineIndex = null;  
+    let nodeCounter = 0;
+
+    let currentBgColor = "#fbf7ee";
+    let currentBgPattern = "none";
+    let currentBgImage = null;
+
+    let scale = 1.0;
+    let panX = 0;
+    let panY = 0;
+    let isPanning = false;
+    let startX = 0, startY = 0;
+
+    // 裁切暫存元件
+    let cropperInstance = null;
+    let exportCropperInstance = null; // 🆕 畫布裁切實例
+
+    const canvas = document.getElementById('relationCanvas');
+    const ctx = canvas.getContext('2d');
+    const viewContainer = document.getElementById('viewContainer');
+    const zoomPanContainer = document.getElementById('zoomPanContainer');
+    const patternLayer = document.getElementById('bgPatternLayer');
+
+    function playSound() {
+        const sound = document.getElementById('clickSound');
+        sound.currentTime = 0;
+        sound.play().catch(()=>{});
+    }
+
+    function initCanvasSize() {
+        canvas.width = 5000;
+        canvas.height = 5000;
+        drawLines();
+    }
+    window.addEventListener('resize', () => drawLines());
+    setTimeout(initCanvasSize, 100);
+
+    function applyTransform() {
+        zoomPanContainer.style.transform = `translate(${panX}px, ${panY}px) scale(${scale})`;
+        document.getElementById('zoomPercentBadge').innerText = Math.round(scale * 100) + '%';
+    }
+
+    viewContainer.addEventListener('wheel', (e) => {
+        e.preventDefault();
+        const zoomStep = 0.05;
+        if (e.deltaY < 0) {
+            scale = Math.min(2.5, scale + zoomStep);
+        } else {
+            scale = Math.max(0.3, scale - zoomStep);
+        }
+        applyTransform();
+    }, { passive: false });
+
+    function handleCanvasMouseDown(e) {
+        if (e.target.closest('.character-node') || e.target.closest('.relation-label-box') || e.target.closest('.bg-control-widget') || e.target.closest('.crop-modal') || e.target.closest('.export-crop-modal')) return;
+        isPanning = true;
+        viewContainer.style.cursor = 'grabbing';
+        startX = e.clientX - panX;
+        startY = e.clientY - panY;
+
+        document.addEventListener('mousemove', handleCanvasMouseMove);
+        document.addEventListener('mouseup', handleCanvasMouseUp);
+    }
+
+    function handleCanvasMouseMove(e) {
+        if (!isPanning) return;
+        panX = e.clientX - startX;
+        panY = e.clientY - startY;
+        applyTransform();
+    }
+
+    function handleCanvasMouseUp() {
+        isPanning = false;
+        viewContainer.style.cursor = 'grab';
+        document.removeEventListener('mousemove', handleCanvasMouseMove);
+        document.removeEventListener('mouseup', handleCanvasMouseUp);
+    }
+
+    function changeBgColor(color) {
+        currentBgColor = color;
+        zoomPanContainer.style.backgroundColor = color;
+    }
+    function changeBgPattern(pattern) {
+        currentBgPattern = pattern;
+        patternLayer.className = "bg-pattern-layer"; 
+        if (pattern !== 'none') {
+            patternLayer.classList.add('pattern-' + pattern);
+        }
+    }
+
+    function triggerBgImageFile() { document.getElementById('bgImageFileInput').click(); }
+    function handleBgImageChange() {
+        const input = document.getElementById('bgImageFileInput');
+        if (input.files && input.files[0]) {
+            const reader = new FileReader();
+            reader.onload = function(e) {
+                currentBgImage = e.target.result;
+                zoomPanContainer.style.backgroundImage = `url(${currentBgImage})`;
+                document.getElementById('removeBgImgBtn').style.display = 'inline-flex';
+            }
+            reader.readAsDataURL(input.files[0]);
+        }
+        input.value = "";
+    }
+    function removeBgImage() {
+        currentBgImage = null;
+        zoomPanContainer.style.backgroundImage = 'none';
+        document.getElementById('removeBgImgBtn').style.display = 'none';
+    }
+
+    function onCanvasBaseClick(e) {
+        const rect = canvas.getBoundingClientRect();
+        const clickX = (e.clientX - rect.left) / scale;
+        const clickY = (e.clientY - rect.top) / scale;
+        
+        for (let i = 0; i < connections.length; i++) {
+            if (isClickNearLine(clickX, clickY, connections[i])) {
+                switchPanelToLine(i);
+                return;
+            }
+        }
+        clearAllSelection();
+    }
+
+    function isClickNearLine(x, y, conn) {
+        const fromNode = nodes.find(n => n.id === conn.from);
+        const toNode = nodes.find(n => n.id === conn.to);
+        if (!fromNode || !toNode) return false;
+
+        const x1 = fromNode.x + 65; const y1 = fromNode.y + 65;
+        const x2 = toNode.x + 65; const y2 = toNode.y + 65;
+
+        const A = x - x1; const B = y - y1;
+        const C = x2 - x1; const D = y2 - y1;
+        const dot = A * C + B * D;
+        const lenSq = C * C + D * D;
+        let param = -1;
+        if (lenSq !== 0) param = dot / lenSq;
+
+        let xx, yy;
+        if (param < 0) { xx = x1; yy = y1; }
+        else if (param > 1) { xx = x2; yy = y2; }
+        else { xx = x1 + param * C; yy = y1 + param * D; }
+
+        const dx = x - xx; const dy = y - yy;
+        return Math.sqrt(dx * dx + dy * dy) < 18; 
+    }
+
+    function clearAllSelection() {
+        activeNodeId = null; activeLineIndex = null; firstSelectedNode = null;
+        document.querySelectorAll('.character-node').forEach(el => el.classList.remove('selected'));
+        document.querySelectorAll('.relation-label-box').forEach(el => el.classList.remove('selected'));
+        
+        document.getElementById('panelEmpty').style.display = 'flex';
+        document.getElementById('panelNode').style.display = 'none';
+        document.getElementById('panelLine').style.display = 'none';
+        drawLines();
+    }
+
+    function confirmAndClose() {
+        playSound();
+        clearAllSelection();
+    }
+
+    function addCharacter() {
+        playSound();
+        nodeCounter++;
+        const id = 'node_' + nodeCounter;
+        
+        const viewW = viewContainer.clientWidth;
+        const viewH = viewContainer.clientHeight;
+        
+        const currentCenterX = (viewW / 2 - panX) / scale + 2000;
+        const currentCenterY = (viewH / 2 - panY) / scale + 2000;
+
+        const targetX = currentCenterX - 65 + (Math.random() * 60 - 30);
+        const targetY = currentCenterY - 65 + (Math.random() * 60 - 30);
+
+        const nodeData = { id, name: "新角色", job: "", x: targetX, y: targetY, img: null };
+        nodes.push(nodeData);
+
+        createNodeDOM(nodeData);
+        switchPanelToNode(id);
+    }
+
+    function createNodeDOM(node) {
+        const div = document.createElement('div');
+        div.className = 'character-node';
+        div.id = node.id;
+        div.style.left = node.x + 'px';
+        div.style.top = node.y + 'px';
+
+        div.innerHTML = `
+            <div class="node-control-overlay" onclick="event.stopPropagation()">
+                <div class="node-mini-btn btn-delete" title="刪除角色" onclick="deleteTargetNode('${node.id}')">×</div>
+                <div class="node-mini-btn btn-link" title="拉取連線" onclick="startTargetNodeLink('${node.id}')">＋</div>
+            </div>
+            <div class="node-job-tag" id="job_${node.id}">${node.job}</div>
+            <div class="avatar-box" onclick="event.stopPropagation(); switchPanelToNode('${node.id}'); triggerNodeFile();">
+                <span class="avatar-placeholder" id="placeholder_${node.id}">無頭像</span>
+                <img id="img_${node.id}" style="display:none;">
+            </div>
+            <div class="char-name" id="name_${node.id}">${node.name}</div>
+        `;
+
+        div.addEventListener('click', (e) => {
+            e.stopPropagation();
+            if (isLinkMode) {
+                handleLinkLogic(node, div);
+            } else {
+                switchPanelToNode(node.id);
+            }
+        });
+
+        div.addEventListener('mousedown', (e) => {
+            if (isLinkMode) return;
+            handleNodeDrag(e, node, div);
+        });
+
+        zoomPanContainer.appendChild(div);
+        
+        if(node.img) {
+            const img = div.querySelector('#img_' + node.id);
+            const placeholder = div.querySelector('#placeholder_' + node.id);
+            img.src = node.img; img.style.display = 'block'; placeholder.style.display = 'none';
+        }
+    }
+
+    function deleteTargetNode(id) { activeNodeId = id; deleteActiveNode(); }
+    function startTargetNodeLink(id) {
+        const node = nodes.find(n => n.id === id);
+        const dom = document.getElementById(id);
+        if(!isLinkMode) toggleLinkMode();
+        handleLinkLogic(node, dom);
+    }
+
+    function switchPanelToNode(id) {
+        activeLineIndex = null; activeNodeId = id;
+        playSound();
+
+        document.querySelectorAll('.character-node').forEach(el => el.classList.remove('selected'));
+        document.querySelectorAll('.relation-label-box').forEach(el => el.classList.remove('selected'));
+        
+        const dom = document.getElementById(id);
+        if (dom) dom.classList.add('selected');
+
+        const node = nodes.find(n => n.id === id);
+        if (!node) return;
+
+        document.getElementById('panelEmpty').style.display = 'none';
+        document.getElementById('panelLine').style.display = 'none';
+        document.getElementById('panelNode').style.display = 'flex';
+
+        document.getElementById('nodeNameInput').value = node.name;
+        document.getElementById('nodeJobInput').value = node.job;
+        drawLines();
+    }
+
+    function syncNodeData() {
+        if (!activeNodeId) return;
+        const node = nodes.find(n => n.id === activeNodeId);
+        if (!node) return;
+        node.name = document.getElementById('nodeNameInput').value;
+        node.job = document.getElementById('nodeJobInput').value;
+        document.getElementById(`name_${activeNodeId}`).innerText = node.name;
+        document.getElementById(`job_${activeNodeId}`).innerText = node.job;
+    }
+
+    function triggerNodeFile() { document.getElementById('nodeFileInput').click(); }
+    
+    function handleNodeFileChange() {
+        const input = document.getElementById('nodeFileInput');
+        if (input.files && input.files[0] && activeNodeId) {
+            const reader = new FileReader();
+            reader.onload = function(e) {
+                const cropImg = document.getElementById('cropTargetImage');
+                cropImg.src = e.target.result;
+                
+                document.getElementById('cropModal').style.display = 'flex';
+                
+                if (cropperInstance) cropperInstance.destroy();
+                cropperInstance = new Cropper(cropImg, {
+                    aspectRatio: 1,
+                    viewMode: 1,
+                    dragMode: 'move',
+                    background: false,
+                    autoCropArea: 0.85
+                });
+            }
+            reader.readAsDataURL(input.files[0]);
+        }
+        input.value = "";
+    }
+
+    function closeCropModal() {
+        playSound();
+        document.getElementById('cropModal').style.display = 'none';
+        if (cropperInstance) cropperInstance.destroy();
+    }
+
+    function saveCroppedImage() {
+        if (!cropperInstance || !activeNodeId) return;
+        playSound();
+        
+        const croppedCanvas = cropperInstance.getCroppedCanvas({ width: 180, height: 180 });
+        const finalDataUrl = croppedCanvas.toDataURL('image/jpeg');
+
+        const img = document.getElementById('img_' + activeNodeId);
+        const placeholder = document.getElementById('placeholder_' + activeNodeId);
+        img.src = finalDataUrl; img.style.display = 'block'; placeholder.style.display = 'none';
+        
+        const node = nodes.find(n => n.id === activeNodeId);
+        if (node) node.img = finalDataUrl;
+
+        closeCropModal();
+    }
+
+    function clearNodeAvatar() {
+        if (!activeNodeId) return;
+        document.getElementById('img_' + activeNodeId).style.display = 'none';
+        document.getElementById('placeholder_' + activeNodeId).style.display = 'block';
+        const node = nodes.find(n => n.id === activeNodeId);
+        if (node) node.img = null;
+    }
+
+    function deleteActiveNode() {
+        if (!activeNodeId) return;
+        playSound();
+        const dom = document.getElementById(activeNodeId);
+        if(dom) dom.remove();
+        connections = connections.filter(c => c.from !== activeNodeId && c.to !== activeNodeId);
+        nodes = nodes.filter(n => n.id !== activeNodeId);
+        clearAllSelection();
+    }
+
+    function switchPanelToLine(index) {
+        activeNodeId = null; activeLineIndex = index;
+        playSound();
+
+        document.querySelectorAll('.character-node').forEach(el => el.classList.remove('selected'));
+        document.querySelectorAll('.relation-label-box').forEach(el => el.classList.remove('selected'));
+
+        const labelDoms = document.querySelectorAll('.relation-label-box');
+        if (labelDoms[index]) labelDoms[index].classList.add('selected');
+
+        const conn = connections[index];
+        document.getElementById('panelEmpty').style.display = 'none';
+        document.getElementById('panelNode').style.display = 'none';
+        document.getElementById('panelLine').style.display = 'flex';
+
+        document.getElementById('lineTextInput').value = conn.text;
+        document.getElementById('lineTextSizeInput').value = conn.textSize || 13;
+        document.getElementById('lineCustomColorPicker').value = conn.color;
+        updateColorDotsHighlight(conn.color);
+        updateStyleButtonsHighlight(conn.style);
+        drawLines();
+    }
+
+    function syncLineData() {
+        if (activeLineIndex === null) return;
+        const conn = connections[activeLineIndex];
+        conn.text = document.getElementById('lineTextInput').value;
+        conn.textSize = parseInt(document.getElementById('lineTextSizeInput').value) || 13;
+        drawLines();
+    }
+
+    function setLineColor(color) {
+        if (activeLineIndex === null) return;
+        connections[activeLineIndex].color = color;
+        document.getElementById('lineCustomColorPicker').value = color;
+        updateColorDotsHighlight(color);
+        drawLines();
+    }
+
+    function setLineStyle(style) {
+        if (activeLineIndex === null) return;
+        playSound();
+        connections[activeLineIndex].style = style;
+        updateStyleButtonsHighlight(style);
+        drawLines();
+    }
+
+    function setLineStamp(char) {
+        if (activeLineIndex === null) return;
+        playSound();
+        connections[activeLineIndex].stamp = char;
+        drawLines();
+    }
+
+    function updateColorDotsHighlight(currentColor) {
+        document.querySelectorAll('.color-dot').forEach(dot => {
+            const rgb = dot.style.backgroundColor;
+            if (rgbToHex(rgb) === currentColor.toLowerCase()) dot.classList.add('selected');
+            else dot.classList.remove('selected');
+        });
+    }
+
+    function updateStyleButtonsHighlight(currentStyle) {
+        document.querySelectorAll('.style-btn').forEach(b => b.classList.remove('active'));
+        const btnMap = { 'arrow': 'sBtn-arrow', 'biarrow': 'sBtn-biarrow', 'none': 'sBtn-none', 'dashed': 'sBtn-dashed' };
+        if (btnMap[currentStyle]) document.getElementById(btnMap[currentStyle]).classList.add('active');
+    }
+
+    function deleteActiveLine() {
+        if (activeLineIndex === null) return;
+        playSound();
+        connections.splice(activeLineIndex, 1);
+        clearAllSelection();
+    }
+
+    function toggleLinkMode() {
+        playSound();
+        isLinkMode = !isLinkMode;
+        const btn = document.getElementById('linkModeBtn');
+        if (isLinkMode) {
+            btn.innerText = "🔗 連線中..."; btn.classList.add('active'); clearAllSelection();
+        } else {
+            btn.innerText = "🔗 連線模式"; btn.classList.remove('active'); clearAllSelection();
+        }
+    }
+
+    function handleLinkLogic(node, element) {
+        playSound();
+        if (!firstSelectedNode) {
+            firstSelectedNode = node; element.classList.add('selected');
+        } else {
+            if (firstSelectedNode.id !== node.id) {
+                connections.push({
+                    from: firstSelectedNode.id, to: node.id,
+                    color: "#ff94b4", text: "新關係", textSize: 13, style: "arrow", stamp: ""
+                });
+                drawLines();
+            }
+            firstSelectedNode = null;
+            document.querySelectorAll('.character-node').forEach(el => el.classList.remove('selected'));
+        }
+    }
+
+    function drawLines() {
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+        document.querySelectorAll('.zoom-pan-container .relation-label-box').forEach(el => el.remove());
+
+        connections.forEach((conn, index) => {
+            const fromNode = nodes.find(n => n.id === conn.from);
+            const toNode = nodes.find(n => n.id === conn.to);
+            if (!fromNode || !toNode) return;
+
+            const startX = fromNode.x + 65; const startY = fromNode.y + 65;
+            const endX = toNode.x + 65; const endY = toNode.y + 65;
+
+            ctx.save();
+            
+            if (index === activeLineIndex) {
+                ctx.shadowBlur = 12;
+                ctx.shadowColor = conn.color;
+                ctx.lineWidth = 6;
+            } else {
+                ctx.shadowBlur = 0;
+                ctx.lineWidth = 4;
+            }
+
+            ctx.beginPath(); ctx.moveTo(startX, startY); ctx.lineTo(endX, endY);
+            ctx.strokeStyle = conn.color;
+            if (conn.style === 'dashed') ctx.setLineDash([8, 6]);
+            ctx.stroke(); ctx.restore();
+
+            const angle = Math.atan2(endY - startY, endX - startX);
+            const colorToDraw = conn.color;
+            const offsetDist = 74;
+
+            if (conn.style === 'arrow') {
+                drawArrowHead(endX - offsetDist * Math.cos(angle), endY - offsetDist * Math.sin(angle), angle, colorToDraw, index === activeLineIndex);
+            } else if (conn.style === 'biarrow') {
+                drawArrowHead(endX - offsetDist * Math.cos(angle), endY - offsetDist * Math.sin(angle), angle, colorToDraw, index === activeLineIndex);
+                drawArrowHead(startX + offsetDist * Math.cos(angle), startY + offsetDist * Math.sin(angle), angle + Math.PI, colorToDraw, index === activeLineIndex);
+            }
+
+            const midX = (startX + endX) / 2; const midY = (startY + endY) / 2;
+            const label = document.createElement('div');
+            label.className = 'relation-label-box';
+            if (index === activeLineIndex) label.classList.add('selected');
+            
+            label.style.left = midX + 'px'; label.style.top = midY + 'px';
+            label.style.borderColor = colorToDraw;
+            label.style.fontSize = (conn.textSize || 13) + 'px';
+
+            let innerHTML = "";
+            if(conn.stamp) innerHTML += `<span class="label-stamp-part">${conn.stamp}</span>`;
+            innerHTML += `<span class="label-text-part">${conn.text}</span>`;
+            label.innerHTML = innerHTML;
+
+            label.addEventListener('click', (e) => {
+                e.stopPropagation(); switchPanelToLine(index);
+            });
+            zoomPanContainer.appendChild(label);
+        });
+    }
+
+    function drawArrowHead(x, y, angle, color, isSelected) {
+        ctx.save();
+        if (isSelected) {
+            ctx.shadowBlur = 10;
+            ctx.shadowColor = color;
+        }
+        ctx.beginPath(); ctx.moveTo(x, y);
+        ctx.lineTo(x - 15 * Math.cos(angle - Math.PI / 6), y - 15 * Math.sin(angle - Math.PI / 6));
+        ctx.lineTo(x - 15 * Math.cos(angle + Math.PI / 6), y - 15 * Math.sin(angle + Math.PI / 6));
+        ctx.fillStyle = color; ctx.fill(); ctx.restore();
+    }
+
+    function handleNodeDrag(e, node, dom) {
+        if(e.target.closest('.node-control-overlay') || e.target.closest('.avatar-box')) return;
+        e.stopPropagation();
+        
+        let ox = e.clientX / scale - dom.offsetLeft; 
+        let oy = e.clientY / scale - dom.offsetTop;
+        
+        function move(ev) {
+            let nx = ev.clientX / scale - ox; 
+            let ny = ev.clientY / scale - oy;
+            nx = Math.max(0, Math.min(nx, 5000 - 130));
+            ny = Math.max(0, Math.min(ny, 5000 - 130));
+            node.x = nx; node.y = ny;
+            dom.style.left = nx + 'px'; dom.style.top = ny + 'px';
+            drawLines();
+        }
+        function up() {
+            document.removeEventListener('mousemove', move); document.removeEventListener('mouseup', up);
+        }
+        document.addEventListener('mousemove', move); document.addEventListener('mouseup', up);
+    }
+
+    function rgbToHex(rgb) {
+        if (!rgb || !rgb.startsWith('rgb')) return '#ff94b4';
+        const m = rgb.match(/^rgb\s*\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)\s*\)$/i);
+        if (m) return "#" + ("0" + parseInt(m[1],10).toString(16)).slice(-2) + ("0" + parseInt(m[2],10).toString(16)).slice(-2) + ("0" + parseInt(m[3],10).toString(16)).slice(-2);
+        return '#ff94b4';
+    }
+
+    function saveWorkflow() {
+        const workflowData = {
+            nodes, connections, nodeCounter,
+            backgroundColor: currentBgColor, backgroundPattern: currentBgPattern, backgroundImage: currentBgImage,
+            panX, panY, scale
+        };
+        const dataStr = "data:text/json;charset=utf-8," + encodeURIComponent(JSON.stringify(workflowData));
+        const downloadAnchor = document.createElement('a');
+        downloadAnchor.setAttribute("href", dataStr);
+        downloadAnchor.setAttribute("download", "人物關係表存檔_" + new Date().getTime() + ".json");
+        document.body.appendChild(downloadAnchor); downloadAnchor.click(); downloadAnchor.remove();
+    }
+
+    function triggerLoadWorkflow() { document.getElementById('workflowFileInput').click(); }
+    function loadWorkflow(event) {
+        const file = event.target.files[0]; if (!file) return;
+        const reader = new FileReader();
+        reader.onload = function(e) {
+            try {
+                const data = JSON.parse(e.target.result);
+                document.querySelectorAll('.character-node').forEach(el => el.remove());
+                
+                nodes = data.nodes || []; connections = data.connections || []; nodeCounter = data.nodeCounter || 0;
+                panX = data.panX || 0; panY = data.panY || 0; scale = data.scale || 1.0;
+                applyTransform();
+
+                if(data.backgroundColor) { changeBgColor(data.backgroundColor); document.getElementById('bgColorPicker').value = data.backgroundColor; }
+                if(data.backgroundPattern) { changeBgPattern(data.backgroundPattern); document.getElementById('bgPatternSelect').value = data.backgroundPattern; }
+                if(data.backgroundImage) {
+                    currentBgImage = data.backgroundImage; zoomPanContainer.style.backgroundImage = `url(${currentBgImage})`;
+                    document.getElementById('removeBgImgBtn').style.display = 'inline-flex';
+                } else { removeBgImage(); }
+
+                nodes.forEach(n => createNodeDOM(n));
+                clearAllSelection(); alert("📂 存檔讀取完成！");
+            } catch (err) { alert("❌ 檔案解析失敗。"); }
+        };
+        reader.readAsText(file); event.target.value = "";
+    }
+
+    // 🆕 【全新優化】開口進入匯出裁切工作流
+    function openExportCropWorkflow() {
+        playSound();
+        clearAllSelection();
+        
+        // 暫時將視角歸零以獲得完整的 5000x5000 像素的高畫質關係網絡基礎快照
+        const oldScale = scale; const oldX = panX; const oldY = panY;
+        scale = 1.0; panX = 0; panY = 0; applyTransform();
+
+        setTimeout(() => {
+            html2canvas(zoomPanContainer, { backgroundColor: currentBgColor, useCORS: true, scale: 1.2 }).then(res => {
+                // 還原當前操作視窗的縮放位移
+                scale = oldScale; panX = oldX; panY = oldY; applyTransform();
+
+                const targetImg = document.getElementById('exportCropTargetImage');
+                targetImg.src = res.toDataURL('image/png');
+
+                // 打開高級裁切視窗
+                document.getElementById('exportCropModal').style.display = 'flex';
+
+                if (exportCropperInstance) exportCropperInstance.destroy();
+                exportCropperInstance = new Cropper(targetImg, {
+                    viewMode: 1,
+                    dragMode: 'move',
+                    background: true,
+                    autoCropArea: 1.0, // 預設選取全部
+                    freeRatio: true
+                });
+            });
+        }, 200);
+    }
+
+    function closeExportCropWorkflow() {
+        playSound();
+        document.getElementById('exportCropModal').style.display = 'none';
+        if (exportCropperInstance) exportCropperInstance.destroy();
+    }
+
+    // 🆕 執行最終裁切輸出：自由選擇要儲存為 PNG 還是 PDF 檔案
+    function executeExportFinal(format) {
+        if (!exportCropperInstance) return;
+        playSound();
+
+        // 獲取經使用者自由裁切後的優質畫布元件
+        const finalCanvas = exportCropperInstance.getCroppedCanvas({ imageSmoothingEnabled: true, imageSmoothingQuality: 'high' });
+        
+        if (format === 'png') {
+            const link = document.createElement('a');
+            link.download = '裁切關係圖_' + new Date().getTime() + '.png';
+            link.href = finalCanvas.toDataURL('image/png');
+            link.click();
+        } 
+        else if (format === 'pdf') {
+            const imgData = finalCanvas.toDataURL('image/jpeg', 0.95);
+            const { jsPDF } = window.jspdf;
+            
+            // 根據裁切出的圖片寬高比例自動建立最符合的 PDF 頁面大小，拒絕白邊變形
+            const pdf = new jsPDF({ 
+                orientation: finalCanvas.width > finalCanvas.height ? 'landscape' : 'portrait', 
+                unit: 'px', 
+                format: [finalCanvas.width, finalCanvas.height] 
+            });
+            pdf.addImage(imgData, 'JPEG', 0, 0, finalCanvas.width, finalCanvas.height);
+            pdf.save('裁切關係圖文件_' + new Date().getTime() + '.pdf');
+        }
+
+        closeExportCropWorkflow();
+    }
+
+    // 預設先產出兩張精美角色卡
+    addCharacter();
+    addCharacter();
+</script>
+</body>
+</html>
